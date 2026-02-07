@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Login</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<select id="language-select" style="position:fixed; top:10px; right:10px; z-index:1000;">
+  <option value="en" selected>English</option>
+  <option value="hi">हिंदी</option>
+</select>
+
+<div class="center">
+  <div class="box">
+    <h2 id="login-title">Login</h2>
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <button id="login-btn" onclick="login()">Login</button>
+    <a href="#" id="forgot-password" onclick="forgotPassword()">Forgot Password?</a>
+    <a href="signup.html" id="signup-link">New user? Sign up</a>
+  </div>
+</div>
+
+<script type="module" src="firebase.js"></script>
+</body>
+</html>

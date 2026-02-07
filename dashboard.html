@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Flood Alert </title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f4f6f8;
+    }
+
+    h2 {
+      margin: 0;
+      padding: 12px;
+      text-align: center;
+      background: #0f2027;
+      color: white;
+    }
+
+    #search {
+      padding: 10px;
+      background: #ffffff;
+      text-align: center;
+      border-bottom: 1px solid #ccc;
+    }
+
+    #search input {
+      padding: 8px;
+      width: 220px;
+    }
+
+    #search button {
+      padding: 8px;
+      margin-left: 5px;
+      cursor: pointer;
+    }
+
+    #forecast {
+      background: #ffffff;
+      padding: 10px;
+      overflow-x: auto;
+      white-space: nowrap;
+      border-bottom: 1px solid #ccc;
+    }
+
+    .day {
+      display: inline-block;
+      width: 140px;
+      margin-right: 8px;
+      background: #eef2f3;
+      padding: 10px;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    #map {
+      width: 100%;
+      height: 65vh;
+    }
+  </style>
+</head>
+<body>
+
+<h2>🌊 Flood Alert </h2>
+
+<div id="search">
+  <input type="text" id="place" placeholder="Enter city / area">
+  <button onclick="searchLocation()">Search</button>
+  <button onclick="getUserLocation()">My Location</button>
+</div>
+
+<div id="forecast"></div>
+
+<div id="map"></div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+/* ================= CONFIG ================= */
+const WEATHER_API_KEY = "APNI_API_Kc33f8a7a5b5cf00f5ade8de1c0b39a52";
+
+/* ================= MAP LAYERS ================= */
+const streetMap = L.tileLayer(
+  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { attribution: "© OpenStreetMap" }
+);
+
+const satelliteMap = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { attribution: "Tiles © Esri" }
+);
+
+/* ================= MAP INIT ================= */
+const map = L.map("map", {
+  center: [20.5937, 78.9629], // India
+  zoom: 5,
+  layers: [streetMap]
+});
+
+L.control.layers({
+  "🛣 Street Map": streetMap,
+  "🛰 Satellite Map": satelliteMap
+}).addTo(map);
+
+L.control.scale().addTo(map);
+
+let marker;
+let alertCircle;
+
+/* ================= FLOOD ALERT (ESTIMATION) ================= */
+function checkFloodRisk(lat, lon, locationName) {
+
+  if (alertCircle) map.removeLayer(alertCircle);
+
+  let risk = "Low";
+  let color = "green";
+
+  if (lat > 18 && lat < 26 && lon > 72 && lon < 88) {
+    risk = "Medium";
+    color = "orange";
+  }
+
+  if (lat > 20 && lon > 85) {
+    risk = "High";
+    color = "red";
+  }
+
+  alertCircle = L.circle([lat, lon], {
+    radius: 3000,
+    color: color,
+    fillColor: color,
+    fillOpacity: 0.4
+  }).addTo(map);
+
+  alertCircle.bindPopup(`
+    <b>${locationName}</b><br>
+    ⚠ Flood Risk: <b>${risk}</b>
+  `).openPopup();
+}
+
+/* ================= 7 DAY WEATHER FORECAST ================= */
+async function loadForecast(lat, lon) {
+
+  const url = `https://api.openweathermap.org/data/2.5/onecall?lat=${lat}&lon=${lon}&units=metric&exclude=minutely,hourly,alerts&appid=${WEATHER_API_KEY}`;
+  const res = await fetch(url);
+  const data = await res.json();
+
+  const forecastDiv = document.getElementById("forecast");
+  forecastDiv.innerHTML = "";
+
+  data.daily.slice(0, 7).forEach(day => {
+    const date = new Date(day.dt * 1000);
+    const rainChance = Math.round(day.pop * 100);
+
+    forecastDiv.innerHTML += `
+      <div class="day">
+        <b>${date.toDateString()}</b><br><br>
+        🌡 Temp: ${day.temp.day}°C<br>
+        🌧 Rain: ${rainChance}%<br>
+        ☁ ${day.weather[0].main}
+      </div>
+    `;
+  });
+}
+
+/* ================= SEARCH LOCATION ================= */
+async function searchLocation() {
+  const place = document.getElementById("place").value;
+  if (!place) return alert("Location daalo");
+
+  const res = await fetch(
+    `https://nominatim.openstreetmap.org/search?format=json&q=${place}`
+  );
+  const data = await res.json();
+  if (!data.length) return alert("Location nahi mili");
+
+  const lat = parseFloat(data[0].lat);
+  const lon = parseFloat(data[0].lon);
+
+  map.setView([lat, lon], 12);
+
+  if (marker) map.removeLayer(marker);
+  marker = L.marker([lat, lon]).addTo(map)
+    .bindPopup(place)
+    .openPopup();
+
+  checkFloodRisk(lat, lon, place);
+  loadForecast(lat, lon);
+}
+
+/* ================= USER LOCATION ================= */
+function getUserLocation() {
+  map.locate({ setView: true, maxZoom: 12 });
+
+  map.on("locationfound", function (e) {
+    const lat = e.latlng.lat;
+    const lon = e.latlng.lng;
+
+    if (marker) map.removeLayer(marker);
+    marker = L.marker(e.latlng).addTo(map)
+      .bindPopup("Your Location")
+      .openPopup();
+
+    checkFloodRisk(lat, lon, "Your Location");
+    loadForecast(lat, lon);
+  });
+
+  map.on("locationerror", function () {
+    alert("Location permission allow karo");
+  });
+}
+</script>
+
+</body>
+</html>
